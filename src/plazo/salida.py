@@ -4,9 +4,11 @@ import csv
 import datetime as dt
 import json
 import re
+from collections import Counter
 from pathlib import Path
+from urllib.parse import urlsplit
 
-from . import lugares
+from . import lugares, sedes
 from .archivo import Archivo, situacion, vigente
 from .lectura import ESTUDIOS_GRUPO
 
@@ -44,8 +46,49 @@ def abierta(c: dict, s: dict, hoy: dt.date) -> bool:
     return (hoy - dt.date.fromisoformat(s["vista"])).days <= SIN_FECHA
 
 
+def sedes_vistas(archivo: Archivo) -> dict[str, str]:
+    """La sede que da cada universidad u organismo en sus anuncios, para cuando en uno se la calla."""
+    vistas: dict[str, Counter] = {}
+    for c in archivo.convocatorias.values():
+        casa = urlsplit(c.get("como", {}).get("enlace", "")).hostname or ""
+        if re.match(r"(?:sede|seu|egoitza)\w*\.", casa) and c["ambito"] != "local":
+            vistas.setdefault(c["organismo"], Counter())[casa] += 1
+    return {
+        o: f"https://{casa}/"
+        for o, cuenta in vistas.items()
+        for casa, n in cuenta.most_common(1)
+        if n >= 2 and n > sum(cuenta.values()) / 2
+    }
+
+
+def donde(c: dict, vistas: dict[str, str]) -> dict:
+    """Dónde y cómo apuntarse, con las claves cortas que usa la web."""
+    salida = {}
+    if b := c.get("bases"):
+        salida["b"] = b | ({"u": u} if (u := sedes.boletin(b["boletin"])) else {})
+    if c["ambito"] == "local":
+        if s := sedes.de(c["organismo"], c.get("provincia")):
+            salida["s"] = s
+    elif h := c.get("como"):
+        cortas = {
+            "enlace": "u", "modelo": "m", "registro": "r", "electronica": "i", "funciona": "fu", "sede": "se",
+        }  # fmt: skip
+        salida["h"] = {cortas[k]: 1 if v is True else v for k, v in h.items()}
+        if "fu" in salida["h"]:
+            salida["h"].pop("u", None)  # solo se abre desde la red de la Administración
+        if not {"u", "fu"} & set(salida["h"]) and ("se" in salida["h"] or "i" in salida["h"]) and c["organismo"] in vistas:
+            salida["h"]["v"] = vistas[c["organismo"]]
+    return salida
+
+
+def enlace_para_apuntarse(fila: dict) -> str:
+    h = fila.get("h", {})
+    return h.get("u") or h.get("v") or fila.get("s", {}).get("u", "")
+
+
 def filas(archivo: Archivo, hoy: dt.date) -> list[dict]:
     salida = []
+    vistas = sedes_vistas(archivo)
     for c in archivo.convocatorias.values():
         s = situacion(c, hoy)
         c = vigente(c)
@@ -67,8 +110,7 @@ def filas(archivo: Archivo, hoy: dt.date) -> list[dict]:
             fila["m"] = s["motivo"]
         if c["plazo"].get("desde"):
             fila["d"] = c["plazo"]["desde"]
-        if c.get("bases"):
-            fila["b"] = c["bases"]
+        fila |= donde(c, vistas)
         if s["avisos"]:
             fila["av"] = s["avisos"]
         fila["q"] = [
@@ -121,7 +163,9 @@ def calendario(nombre: str, eventos: list[tuple[dict, list[dict]]], ahora: str) 
             detalle.append("La fecha es la más temprana posible: compruébala en el anuncio.")
         else:
             detalle.append("Con festivos autonómicos o locales puede cerrar algún día después.")
-        detalle.append(FICHA.format(f["id"]))
+        if ir := enlace_para_apuntarse(f):
+            detalle.append(f"Dónde apuntarse: {ir}")
+        detalle.append("Anuncio: " + FICHA.format(f["id"]))
         lineas += [
             "BEGIN:VEVENT",
             f"UID:{f['id']}@plazo-abierto",
@@ -176,12 +220,13 @@ def calendarios(lista: list[dict], destino: Path, ahora: str) -> int:
 COLUMNAS = [
     "anuncio", "publicado", "organismo", "ambito", "provincia", "plazas", "puesto", "acceso",
     "grupo", "estudios", "sistema", "personal_laboral", "plazo", "cierre", "fecha_segura",
-    "retirada", "enlace",
+    "retirada", "donde_apuntarse", "bases", "enlace",
 ]  # fmt: skip
 
 
 def tabla(archivo: Archivo, anio: str, destino: Path, hoy: dt.date) -> int:
     n = 0
+    vistas = sedes_vistas(archivo)
     with destino.open("w", encoding="utf-8-sig", newline="") as f:
         escribir = csv.writer(f, delimiter=";")
         escribir.writerow(COLUMNAS)
@@ -190,6 +235,9 @@ def tabla(archivo: Archivo, anio: str, destino: Path, hoy: dt.date) -> int:
                 continue
             s = situacion(c, hoy)
             c = vigente(c)
+            ir = donde(c, vistas)
+            b = ir.get("b", {})
+            bases = b and f"{b['boletin']}{' n.º ' + b['numero'] if 'numero' in b else ''}, {b['fecha']}"
             for p in c["puestos"]:
                 n += 1
                 escribir.writerow([
@@ -198,7 +246,7 @@ def tabla(archivo: Archivo, anio: str, destino: Path, hoy: dt.date) -> int:
                     p.get("grupo", ""), ESTUDIOS.get(estudios(p), ""), p.get("sistema", ""),
                     "sí" if p.get("laboral") else "", c["plazo"].get("texto", ""),
                     s["cierre"] or "", "sí" if s["seguro"] else "no",
-                    "sí" if s["retirada"] else "", FICHA.format(c["id"]),
+                    "sí" if s["retirada"] else "", enlace_para_apuntarse(ir), bases or "", FICHA.format(c["id"]),
                 ])  # fmt: skip
     return n
 

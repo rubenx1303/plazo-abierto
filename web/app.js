@@ -190,6 +190,60 @@ function pintarFrecuentes() {
     .map((t) => crear("button", { type: "button", onclick() { $("texto").value = filtro.texto = t; cambiar(); } }, t)));
 }
 
+/* -------------------------------------------------------- cómo apuntarse */
+
+// Solo cuenta lo que dice el BOE o lo que se ha comprobado; si falta un dato, lo dice.
+// Cada paso es una lista de trozos: texto suelto o [dirección, texto] para un enlace.
+const casa = (u) => new URL(u).hostname.replace(/^www\./, "");
+const deQuien = (o) => (/^(Diputación|Mancomunidad|Comarca|Ciudad|Entidad|Agrupación|Gerencia|Fundación|Junta|Agencia|Universi|Comuni|Comisión|Cuadrilla|Mancomunitat)/.test(o) ? "de la " : "del ") + o;
+
+function sitio(u) {
+  if (/(^|\/)ips\.redsara\.es/.test(u)) return "portal de Inscripción en Pruebas Selectivas";
+  if (/\/\/re[cg]\.redsara\.es/.test(u)) return "Registro Electrónico General del Estado";
+  return casa(u);
+}
+const enBoletin = (b) => [b.u ? [b.u, b.boletin] : b.boletin, `${b.numero ? ` número ${b.numero}` : ""}, del ${b.fecha}`];
+
+function pasos(f) {
+  const { h = {}, s, b } = f;
+  const lista = [];
+  if (f.a === "local") {
+    lista.push(b
+      ? ["Lee las bases, que dicen qué papeles piden, si hay que pagar tasa y cómo se entrega todo. Están en el ", ...enBoletin(b), "."]
+      : ["Lee las bases: el anuncio del BOE dice dónde se han publicado."]);
+    const quien = s?.de ? `, de quien depende${/^Ayuntamiento/.test(s.de) ? " este organismo" : ""}` : "";
+    if (s?.k === "sede") {
+      lista.push(["Lo normal es presentar la solicitud en la ", [s.u, `sede electrónica ${deQuien(s.de || f.o)}`], `${quien}, o en persona en su registro. Las bases dicen si valen las dos cosas.`]);
+    } else if (s) {
+      lista.push(["Lo normal es presentar la solicitud en su sede electrónica o en su registro. No tenemos la dirección exacta de la sede: entra por la ", [s.u, `web ${deQuien(s.de || f.o)}`], `${quien}.`]);
+    } else {
+      lista.push(["Lo normal es presentar la solicitud en su sede electrónica o en su registro. No hemos podido comprobar la dirección, así que no la ponemos: viene en las bases."]);
+    }
+    return lista;
+  }
+  if (h.u) lista.push([`La solicitud se presenta en ${sitio(h.u) === casa(h.u) ? "" : "el "}`, [h.u, sitio(h.u)], "."]);
+  else if (h.fu) lista.push(["La solicitud se presenta en el Portal Funciona, donde solo entra el personal de la Administración."]);
+  else if (h.v) lista.push(["La solicitud se presenta por internet. El anuncio no da la dirección, pero la sede que cita en otros es ", [h.v, casa(h.v)], "."]);
+  else if (h.se) lista.push(["La solicitud se presenta en su sede electrónica, pero el anuncio no da la dirección."]);
+  else if (h.i) lista.push(["La solicitud se presenta por internet. La dirección no está clara en el anuncio."]);
+  else if (h.r) lista.push(["La solicitud se entrega en el registro que indica el anuncio, en cualquier otro registro público o en Correos."]);
+  else if (b) lista.push(["Este anuncio no explica cómo apuntarse. La convocatoria completa está en el ", ...enBoletin(b), "."]);
+  else lista.push(["El anuncio no deja claro dónde se presenta la solicitud: ", [ficha(f.id), "míralo en el BOE"], "."]);
+  if (h.u && h.r) lista.push(["También vale cualquier registro público o una oficina de Correos."]);
+  if (h.i && (h.u || h.v)) lista.push(["Solo se admite por internet."]);
+  if (h.m) lista.push([/^79/.test(h.m) ? `Se usa el modelo ${h.m}, que es también con el que se paga la tasa.` : `El impreso es el ${h.m} del anuncio.`]);
+  return lista;
+}
+const enTexto = (f) => pasos(f).map((p) => p.map((t) => (Array.isArray(t) ? t[1] : t)).join("")).join(" ");
+const irA = (f) => f.h?.u || f.h?.v || f.s?.u || "";
+
+let numero = 0;
+function pintarPasos(f) {
+  return crear("div", { className: "pasos", id: `pasos-${++numero}`, hidden: true },
+    crear("ol", {}, ...pasos(f).map((p) => crear("li", {}, ...p.map((t) => (Array.isArray(t) ? crear("a", { href: t[0] }, t[1]) : t))))),
+    crear("p", {}, crear("a", { href: "#presentarla" }, "Qué necesitas para presentarla"), "."));
+}
+
 /* ----------------------------------------------------------------- lista */
 
 function pintarFila({ f, q }) {
@@ -201,6 +255,7 @@ function pintarFila({ f, q }) {
   const burbujas = NIVELES.slice(0, 5).map(([clave, letra]) => crear("span", {
     className: "burbuja" + (clave && clave === q.e ? (q.de ? " floja" : " llena") : ""),
   }, letra));
+  const hoja = pintarPasos(f);
   return crear("li", { className: "fila" },
     crear("p", { className: "plazas" }, q.n ? mil(q.n) : "–", crear("small", {}, q.n === 1 ? "plaza" : "plazas")),
     crear("div", {},
@@ -217,9 +272,12 @@ function pintarFila({ f, q }) {
       crear("div", { "aria-hidden": "true" }, ...burbujas),
       crear("p", {}, q.e ? nivel[2] : "Estudios: no lo dice")),
     crear("div", { className: "hacer" },
+      crear("button", { type: "button", className: "como", "aria-expanded": "false", "aria-controls": hoja.id, "aria-label": `Cómo apuntarse a ${q.x}, ${lugar}`,
+        onclick(e) { hoja.hidden = !hoja.hidden; e.currentTarget.setAttribute("aria-expanded", String(!hoja.hidden)); } }, "Cómo apuntarse"),
       crear("a", { href: ficha(f.id), "aria-label": `Ver el anuncio de ${q.x}, ${lugar}, en el BOE` }, "Ver en el BOE"),
       f.c && crear("button", { type: "button", "aria-label": `Apuntar en el calendario el cierre de ${q.x}`,
-        onclick: () => bajar(calendario([{ f, q }]), `cierre-${f.id}.ics`, "text/calendar") }, "Apuntar fecha")),
+        onclick: () => bajar(calendario([{ f, q }]), `cierre-${f.id}.ics`, "text/calendar") }, "Guardar fecha")),
+    hoja,
   );
 }
 
@@ -349,7 +407,8 @@ function calendario(lista) {
   for (const [id, ps] of por) {
     const f = ps[0].f;
     const detalle = ps.map(({ q }) => (q.n ? `${q.n} de ${q.x}` : q.x));
-    detalle.push(f.m ? MOTIVOS[f.m] || "Comprueba la fecha en el anuncio." : "Con festivos autonómicos o locales puede cerrar algún día después.", ficha(id));
+    detalle.push(f.m ? MOTIVOS[f.m] || "Comprueba la fecha en el anuncio." : "Con festivos autonómicos o locales puede cerrar algún día después.",
+      ...(irA(f) ? [`Dónde apuntarse: ${irA(f)}`] : []), `Anuncio: ${ficha(id)}`);
     lineas.push("BEGIN:VEVENT", `UID:${id}@plazo-abierto`, `DTSTAMP:${sello}`,
       `DTSTART;VALUE=DATE:${f.c.replaceAll("-", "")}`,
       `DTEND;VALUE=DATE:${deDia(aDia(f.c) + 1).toISOString().slice(0, 10).replaceAll("-", "")}`,
@@ -392,25 +451,26 @@ function zip(ficheros) {
 function excel(lista) {
   const x = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, "");
   const col = (i) => String.fromCharCode(65 + i);
-  const cabeza = ["Cierra", "Plazas", "Puesto", "Organismo", "Provincia", "Estudios", "Grupo", "Quién puede", "Publicado", "Comprobar la fecha", "Anuncio"];
-  const anchos = [12, 8, 46, 40, 16, 26, 8, 34, 12, 44, 24];
+  const cabeza = ["Cierra", "Plazas", "Puesto", "Organismo", "Provincia", "Estudios", "Grupo", "Quién puede", "Publicado", "Comprobar la fecha", "Cómo apuntarse", "Dónde", "Anuncio"];
+  const anchos = [12, 8, 46, 40, 16, 26, 8, 34, 12, 44, 70, 34, 24];
   const texto = (v, i, r, s = 0) => (v ? `<c r="${col(i)}${r}" s="${s}" t="inlineStr"><is><t xml:space="preserve">${x(v)}</t></is></c>` : "");
   const numero = (v, i, r, s = 0) => (v ? `<c r="${col(i)}${r}" s="${s}"><v>${v}</v></c>` : "");
+  const enlace = (u, t, i, r) => `<c r="${col(i)}${r}" s="3" t="str"><f>HYPERLINK("${x(u)}","${x(t)}")</f><v>${x(t)}</v></c>`;
   const serie = (iso) => iso && aDia(iso) + 25569;
   const filas = lista.map(({ f, q }, k) => {
     const r = k + 2;
     return `<row r="${r}">` + numero(serie(f.c), 0, r, 2) + numero(q.n, 1, r) + texto(q.x, 2, r) + texto(f.o, 3, r) + texto(f.p, 4, r) +
       texto(q.e ? NIVELES.find((n) => n[0] === q.e)[2] : "No lo dice", 5, r) + texto(q.g, 6, r) +
       texto(q.ac.map((a) => TURNOS[a] || "Turno libre").join(" y "), 7, r) + numero(serie(f.f), 8, r, 2) + texto(f.m && (MOTIVOS[f.m] || "Sí"), 9, r) +
-      `<c r="K${r}" s="3" t="str"><f>HYPERLINK("${ficha(f.id)}","${f.id}")</f><v>${f.id}</v></c></row>`;
+      texto(enTexto(f), 10, r) + (irA(f) ? enlace(irA(f), sitio(irA(f)), 11, r) : "") + enlace(ficha(f.id), f.id, 12, r) + "</row>";
   }).join("");
   const xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
-  const hoja = `${xml}<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${anchos.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join("")}</cols><sheetData><row r="1">${cabeza.map((t, i) => texto(t, i, 1, 1)).join("")}</row>${filas}</sheetData><autoFilter ref="A1:K${lista.length + 1}"/></worksheet>`;
+  const hoja = `${xml}<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${anchos.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join("")}</cols><sheetData><row r="1">${cabeza.map((t, i) => texto(t, i, 1, 1)).join("")}</row>${filas}</sheetData><autoFilter ref="A1:M${lista.length + 1}"/></worksheet>`;
   const NS = "http://schemas.openxmlformats.org";
   return zip([
     ["[Content_Types].xml", `${xml}<Types xmlns="${NS}/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`],
     ["_rels/.rels", `${xml}<Relationships xmlns="${NS}/package/2006/relationships"><Relationship Id="rId1" Type="${NS}/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
-    ["xl/workbook.xml", `${xml}<workbook xmlns="${NS}/spreadsheetml/2006/main" xmlns:r="${NS}/officeDocument/2006/relationships"><sheets><sheet name="Plazos abiertos" sheetId="1" r:id="rId1"/></sheets><definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">'Plazos abiertos'!$A$1:$K$${lista.length + 1}</definedName></definedNames></workbook>`],
+    ["xl/workbook.xml", `${xml}<workbook xmlns="${NS}/spreadsheetml/2006/main" xmlns:r="${NS}/officeDocument/2006/relationships"><sheets><sheet name="Plazos abiertos" sheetId="1" r:id="rId1"/></sheets><definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">'Plazos abiertos'!$A$1:$M$${lista.length + 1}</definedName></definedNames></workbook>`],
     ["xl/_rels/workbook.xml.rels", `${xml}<Relationships xmlns="${NS}/package/2006/relationships"><Relationship Id="rId1" Type="${NS}/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="${NS}/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`],
     ["xl/styles.xml", `${xml}<styleSheet xmlns="${NS}/spreadsheetml/2006/main"><fonts count="3"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><u/><sz val="11"/><color rgb="FF9A1F4E"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFC22F68"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="4"><xf fontId="0" fillId="0"/><xf fontId="1" fillId="2" applyFont="1" applyFill="1"/><xf numFmtId="14" fontId="0" fillId="0" applyNumberFormat="1"/><xf fontId="2" fillId="0" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`],
     ["xl/worksheets/sheet1.xml", hoja],

@@ -9,6 +9,7 @@ import re
 import unicodedata
 
 from . import calendario, lugares
+from .como import como
 
 BOE = r"(?:Bolet[ií]n Oficial del? Estado|\bBOE\b)"
 
@@ -761,10 +762,8 @@ def leer(pagina: dict, departamento: str, epigrafe: str) -> dict | None:
         elif any("proveer por concurso:" in p for p in parrafos):
             solo = "concurso"
         anuncio["puestos"] = lineas_locales(parrafos, solo)
-        for p in parrafos:
-            if m := re.search(r"En el «([^»]+)»(?: número ([\w.]+))?, de (\d+ de \w+ de \d{4})", p):
-                anuncio["bases"] = {"boletin": m[1].strip(), "fecha": m[3]} | ({"numero": m[2]} if m[2] else {})
-                break
+        if b := bases(parrafos):
+            anuncio["bases"] = b
     else:
         nota = " ".join(pagina["notas"])
         if departamento == "UNIVERSIDADES":
@@ -790,6 +789,10 @@ def leer(pagina: dict, departamento: str, epigrafe: str) -> dict | None:
                     if solo != "docente":
                         for dato in ("grupo", "estudios", "deducido"):
                             linea.pop(dato, None)
+        if c := como(parrafos):
+            anuncio["como"] = c
+        if "enlace" not in c and (b := bases(parrafos, r", se han? publicado")):
+            anuncio["bases"] = b
     anuncio["plazo"] = p = plazo(parrafos, publicado)
     # Muchos ministerios y universidades declaran inhábil agosto en una resolución aparte.
     if (
@@ -883,7 +886,7 @@ def diferencias(pagina: dict, pares: list[tuple[str, str]], departamento: str) -
             despues["plazo"] = {"motivo": "varios plazos"}
     return {
         k: despues[k]
-        for k in ("organismo", "provincia", "puestos", "plazo", "bases")
+        for k in ("organismo", "provincia", "puestos", "plazo", "bases", "como")
         if despues.get(k) and despues[k] != antes.get(k)
     }
 
@@ -893,6 +896,14 @@ def _citados(titulo: str, parrafos: list[str]) -> list[str]:
 
 
 _MINUSCULAS = {"de", "del", "la", "las", "los", "y", "el", "para", "con", "e"}
+
+
+def bases(parrafos: list[str], sigue: str = "") -> dict | None:
+    """En qué boletín están las bases: «En el «Boletín…» número 235, de 4 de diciembre de 2026…»."""
+    for p in parrafos:
+        if m := re.search(r"En el «([^»]+)»(?: número ([\w.]+))?, de (\d+ de \w+ de \d{4})" + sigue, p):
+            return {"boletin": m[1].strip(), "fecha": m[3]} | ({"numero": m[2]} if m[2] else {})
+    return None
 
 
 def nombre_propio(texto: str) -> str:
