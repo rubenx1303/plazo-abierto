@@ -1,0 +1,11 @@
+# Lo que se genera a partir de datos/ (lo monta la acción de cada mañana)
+web/datos/
+web/calendario/
+
+.env
+privado/
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+*.pyc

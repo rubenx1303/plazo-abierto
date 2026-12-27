@@ -1,0 +1,60 @@
+# Cada mañana lee el BOE, guarda las convocatorias nuevas y publica la web.
+# Si la lectura no pasa las comprobaciones, falla aquí y la web se queda como estaba.
+name: actualizar
+on:
+  schedule:
+    # De lunes a sábado. La segunda pasada recoge suplementos o un BOE que saliera tarde.
+    - cron: "40 6 * * 1-6"
+    - cron: "10 10 * * 1-6"
+  push:
+    branches: [main]
+    paths: ["web/**", "src/**", ".github/workflows/actualizar.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: actualizar
+  cancel-in-progress: false
+
+jobs:
+  actualizar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: github-pages
+      url: ${{ steps.despliegue.outputs.page_url }}
+    env:
+      PYTHONPATH: src
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+
+      - name: Pruebas
+        run: uv run --frozen pytest -q
+
+      - name: Leer el BOE y preparar la web
+        run: uv run --frozen python -m plazo
+
+      - name: Guardar las convocatorias nuevas
+        run: |
+          git add datos
+          if git diff --cached --quiet; then
+            echo "Sin novedades"
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "BOE del $(TZ=Europe/Madrid date +%d-%m-%Y)"
+            git pull --rebase
+            git push
+          fi
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: web
+      - id: despliegue
+        uses: actions/deploy-pages@v4

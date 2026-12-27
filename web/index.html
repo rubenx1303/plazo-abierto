@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plazo abierto: oposiciones del BOE a las que aún puedes apuntarte</title>
+<meta name="description" content="Las convocatorias de empleo público del BOE con el plazo abierto, por puesto, provincia y estudios. Se actualiza sola cada mañana.">
+<meta property="og:title" content="Plazo abierto">
+<meta property="og:description" content="Oposiciones del BOE a las que aún puedes apuntarte, por puesto, provincia y estudios.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#c22f68">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' fill='%23fff'/><ellipse cx='16' cy='16' rx='13' ry='9' fill='%2326262e' stroke='%23c22f68' stroke-width='2.5'/></svg>">
+<link rel="preload" href="fuentes/encode-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<a class="saltar" href="#lista">Ir a la lista</a>
+<div class="hoja">
+
+<header class="cabecera">
+  <h1>Plazo abierto</h1>
+  <p class="entrada" id="entrada">Las oposiciones del BOE a las que aún puedes apuntarte, ordenadas por el día en que cierran.</p>
+  <p class="al-dia" id="al-dia"></p>
+</header>
+
+<p class="aviso" id="viejo" hidden></p>
+
+<form class="impreso" id="filtros" autocomplete="off">
+  <fieldset class="campo estudios">
+    <legend>Estudios que piden</legend>
+    <div id="estudios"></div>
+    <p class="nota">Rellena una o varias. En blanco salen todas.</p>
+  </fieldset>
+
+  <div class="campo busca">
+    <label for="texto">Puesto o ayuntamiento</label>
+    <input type="search" id="texto" placeholder="Por ejemplo, conserje o Valencia" enterkeyhint="search">
+    <div class="frecuentes" id="frecuentes" aria-label="Búsquedas rápidas"></div>
+    <div class="pareja">
+      <div>
+        <label for="lugar">Dónde</label>
+        <select id="lugar"></select>
+      </div>
+      <div>
+        <label for="quien">Quién puede presentarse</label>
+        <select id="quien">
+          <option value="todos">Cualquier persona</option>
+          <option value="discapacidad">Turno de discapacidad</option>
+          <option value="dentro">Quien ya trabaja en la Administración</option>
+          <option value="docente">Profesorado universitario</option>
+          <option value="">Todas las convocatorias</option>
+        </select>
+      </div>
+    </div>
+  </div>
+
+  <div class="campo dias">
+    <h2 id="titulo-dias">Qué día cierran</h2>
+    <div id="dias" role="group" aria-labelledby="titulo-dias"></div>
+  </div>
+</form>
+
+<main id="lista" tabindex="-1">
+  <div class="resumen">
+    <p id="cuenta" aria-live="polite">Cargando las convocatorias…</p>
+    <button type="button" class="enlace" id="limpiar" hidden>Borrar los filtros</button>
+  </div>
+  <p class="mudos" id="sinfecha" hidden></p>
+  <p class="mudos" id="mudos" hidden></p>
+  <div class="llevar" id="llevar" hidden>
+    <button type="button" id="excel">Descargar en Excel</button>
+    <button type="button" id="ics">Guardar los plazos en el calendario</button>
+    <a id="suscribir" href="#">Suscribir el calendario</a>
+    <p id="explica-suscribir"></p>
+  </div>
+  <div id="filas"></div>
+  <button type="button" class="mas" id="mas" hidden>Ver más</button>
+  <noscript><p class="aviso">La lista necesita JavaScript. Sin él puedes bajar <a href="calendario/todo.ics">el calendario con todos los plazos</a>.</p></noscript>
+</main>
+
+<section class="letra">
+  <h2>Antes de fiarte de una fecha</h2>
+  <div class="columnas">
+    <div>
+      <h3>Es la más temprana posible</h3>
+      <p>El BOE casi nunca escribe el día en que se cierra: dice «veinte días hábiles» y hay que contarlos. Aquí se cuentan quitando sábados, domingos y los festivos de toda España. Si tu comunidad o el municipio tienen otro festivo en medio, el plazo real acaba algún día después, nunca antes.</p>
+      <p>Cuando el anuncio no es claro, la fila lo dice y no se inventa la fecha.</p>
+    </div>
+    <div>
+      <h3>Qué convocatorias salen</h3>
+      <p>Las que publica el BOE: ayuntamientos y diputaciones, ministerios, universidades y algunas de las comunidades. Las autonómicas, como sanidad y educación, suelen salir solo en el boletín de cada comunidad, y esas no están.</p>
+      <p>Tampoco están las bolsas de empleo, las que únicamente publica el boletín provincial ni las del Banco de España, ENAIRE o los puertos, que el BOE saca en su sección de anuncios.</p>
+    </div>
+    <div>
+      <h3>De dónde salen los estudios</h3>
+      <p>Del grupo que indica el anuncio. Muchos ayuntamientos no lo escriben, pero se sabe por la escala de la plaza o por la profesión: esos llevan la burbuja en gris. Cuando no se puede saber, como en la policía local, que cambia según la comunidad, aparece «no lo dice».</p>
+      <p>La lectura es automática y puede fallar: antes de presentarte, abre el anuncio y las bases.</p>
+    </div>
+  </div>
+  <p class="pie">Todo el año en una tabla: <a id="tabla" href="#">descargar en CSV</a>. Basado en datos de la <a href="https://www.boe.es">Agencia Estatal Boletín Oficial del Estado</a>. Esta página no es oficial ni tiene relación con ella; el único texto que vale es el del BOE. <a href="https://github.com/rubenx1303/plazo-abierto">Ver cómo está hecho</a>.</p>
+</section>
+</div>
+<script src="app.js" defer></script>
+</body>
+</html>
